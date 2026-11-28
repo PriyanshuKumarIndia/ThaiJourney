@@ -12,6 +12,7 @@ spring:
       enabled: true
   flyway:
     locations: classpath:db/migration${SEED_LOCATIONS:}
+    enabled: ${FLYWAY_ENABLED:true}
   mail:
     host: ${SMTP_HOST:localhost}
     port: ${SMTP_PORT:1025}
@@ -24,6 +25,9 @@ management:
     health:
       probes:
         enabled: true
+      group:
+        readiness:
+          include: readinessState,db
 trip:
   issuer: ${OIDC_ISSUER:http://localhost:8180/realms/thaijourney}
   jwks: ${OIDC_JWKS:http://localhost:8180/realms/thaijourney/protocol/openid-connect/certs}

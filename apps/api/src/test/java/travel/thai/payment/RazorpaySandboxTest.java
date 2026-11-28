@@ -69,4 +69,41 @@ class RazorpaySandboxTest {
         assertEquals(409,assertThrows(ResponseStatusException.class,()->controller.razorpayWebhook(raw,"valid","id")).getStatusCode().value());
         verifyNoInteractions(db,tx);
     }
+    @Test void reconcilesOrdersAndRefundsByReceiptRatherThanCreatingDuplicates()throws Exception{
+        var builder=RestClient.builder();
+        var server=MockRestServiceServer.bindTo(builder).build();
+        var adapter=new RazorpaySandbox("razorpay-sandbox","rzp_test_example","credential",HOOK,builder);
+        UUID receipt=UUID.randomUUID();
+        String request=BASE+"/orders?receipt="+receipt+"&count=100";
+        server.expect(requestTo(request)).andRespond(withSuccess("""
+            {"items":[{"receipt":"another-receipt","id":"order_other"},{"receipt":"%s","id":"order_abc"}]}
+            """.formatted(receipt),MediaType.APPLICATION_JSON));
+        server.expect(requestTo(request)).andRespond(withSuccess("{\"items\":[]}",MediaType.APPLICATION_JSON));
+        server.expect(requestTo(request)).andRespond(withSuccess("""
+            {"items":[{"receipt":"%s"},{"receipt":"%s"}]}
+            """.formatted(receipt,receipt),MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE+"/orders/order_abc/payments")).andRespond(withSuccess("""
+            {"items":[{"status":"failed"},{"id":"pay_valid","status":"captured"}]}
+            """,MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE+"/orders/order_empty/payments")).andRespond(withSuccess("{\"items\":[]}",MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE+"/orders/order_invalid/payments")).andRespond(withSuccess("{}",MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE+"/payments/pay_valid/refund")).andExpect(jsonPath("$.receipt").value(receipt.toString()))
+            .andExpect(jsonPath("$.amount").value(123)).andRespond(withServerError());
+        server.expect(requestTo(BASE+"/payments/pay_valid/refunds?count=100")).andRespond(withSuccess("""
+            {"items":[{"id":"rfnd_valid","receipt":"%s","status":"processed"}]}
+            """.formatted(receipt),MediaType.APPLICATION_JSON));
+        server.expect(requestTo(BASE+"/payments/pay_missing/refunds?count=100")).andRespond(withServerError());
+        assertEquals("order_abc",adapter.findOrder(receipt).orElseThrow().path("id").asText());
+        assertTrue(adapter.findOrder(receipt).isEmpty());
+        assertThrows(ResponseStatusException.class,()->adapter.findOrder(receipt));
+        assertEquals("pay_valid",adapter.capturedPayment("order_abc").orElseThrow().path("id").asText());
+        assertTrue(adapter.capturedPayment("order_empty").isEmpty());
+        assertThrows(ResponseStatusException.class,()->adapter.capturedPayment("order_invalid"));
+        assertThrows(ResponseStatusException.class,()->adapter.capturedPayment("invalid"));
+        assertThrows(ResponseStatusException.class,()->adapter.createRefund("pay_valid",receipt,123));
+        assertEquals("rfnd_valid",adapter.findRefund("pay_valid",receipt).orElseThrow().path("id").asText());
+        assertThrows(ResponseStatusException.class,()->adapter.findRefund("pay_missing",receipt));
+        assertThrows(ResponseStatusException.class,()->adapter.findRefund("invalid",receipt));
+        server.verify();
+    }
 }

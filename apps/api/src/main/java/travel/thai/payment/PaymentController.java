@@ -55,7 +55,11 @@ public class PaymentController {
         if(!schedule.get("status").equals("DUE") || (balance?!b.get("status").equals("CONFIRMED"):!b.get("status").equals("PENDING_PAYMENT") || !Boolean.TRUE.equals(b.get("valid"))))
             throw conflict("This payment is unavailable.");
         var pending=db.queryForList(PAYMENT_VIEW+" where schedule_id=? and status in ('PENDING','CREATED')",req.milestoneId());
-        if(!pending.isEmpty()) return pending.getFirst();
+        if(!pending.isEmpty()){
+            String expected=razorpay.enabled()?"razorpay":"demo";
+            if(!expected.equals(pending.getFirst().get("provider")))throw conflict("This payment was created with a different provider.");
+            return pending.getFirst();
+        }
         UUID paymentId=db.queryForObject("""
             insert into payment(schedule_id,provider,provider_order_id,amount_minor,currency,status)
             values (?,?,?,?,'INR',?) returning id
@@ -137,8 +141,12 @@ public class PaymentController {
         String result="IGNORED";
         boolean balance=p.get("milestone").equals("BALANCE");
         if(p.get("status").equals("PENDING") && e.status().equals("FAILED")){
-            db.update("update payment set status='FAILED' where id=?",p.get("id"));
-            result="FAILED";
+            if(provider.equals("razorpay")){
+                result="RETRY_AVAILABLE";
+            }else{
+                db.update("update payment set status='FAILED' where id=?",p.get("id"));
+                result="FAILED";
+            }
         }else if(List.of("PENDING","FAILED").contains(p.get("status")) && e.status().equals("SUCCESS")){
             boolean bookingActive=balance ? b.get("status").equals("CONFIRMED") :
                 b.get("status").equals("PENDING_PAYMENT") && Boolean.TRUE.equals(b.get("valid"));
@@ -162,5 +170,13 @@ public class PaymentController {
         }
         db.update("update payment_event set processing_status=? where provider=? and event_id=?",result,provider,e.id());
         return Map.of("status",result);
+    }
+    void recordReconciledCapture(String order,com.fasterxml.jackson.databind.JsonNode payment){
+        String paymentId=payment.path("id").asText();
+        if(!paymentId.matches("pay_[A-Za-z0-9]+") || !order.equals(payment.path("order_id").asText())
+            || !"captured".equals(payment.path("status").asText()))
+            throw conflict("Razorpay capture does not match the order.");
+        var event=new Event("reconciled-"+paymentId,order,paymentId,payment.path("currency").asText(),payment.path("amount").asLong(),"SUCCESS");
+        transaction.executeWithoutResult(tx->record(event,json(mapper,event),"razorpay"));
     }
 }

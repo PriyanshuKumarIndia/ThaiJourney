@@ -1,0 +1,30 @@
+name: thaijourney-staging
+services:
+  api:
+    build: ./apps/api
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: staging
+      DATABASE_URL: ${DATABASE_URL:?Use a dedicated staging database with sslmode=verify-full}
+      DATABASE_USER: ${DATABASE_USER:?Set the staging database user}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:?Inject a staging database credential}
+      FLYWAY_ENABLED: ${FLYWAY_ENABLED:-false}
+      OIDC_ISSUER: ${OIDC_ISSUER:?Set the HTTPS issuer}
+      OIDC_JWKS: ${OIDC_JWKS:?Set the HTTPS JWKS URI}
+      PAYMENT_MODE: ${PAYMENT_MODE:-disabled}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+    ports: ["127.0.0.1:18089:8089"]
+  web:
+    build: ./apps/web
+    restart: unless-stopped
+    depends_on: [api]
+    environment:
+      APP_ENV: staging
+      API_ORIGIN: http://api:8089
+      WEB_ORIGIN: ${WEB_ORIGIN:?Set the canonical staging HTTPS origin}
+      OIDC_ISSUER: ${OIDC_ISSUER:?Set the HTTPS issuer}
+      OIDC_BACKCHANNEL: ${OIDC_BACKCHANNEL:?Set the HTTPS token issuer}
+      SESSION_SECRET: ${SESSION_SECRET:?Inject a staging session key}
+    ports: ["127.0.0.1:13000:3000"]
