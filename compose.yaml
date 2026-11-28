@@ -1,0 +1,54 @@
+name: thaijourney
+services:
+  postgres:
+    image: postgres:17.9-alpine
+    environment:
+      POSTGRES_DB: thaijourney
+      POSTGRES_USER: thaijourney
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD:-local-only-change-me}
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [database:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U thaijourney -d thaijourney"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.5.4
+    command: ["start-dev", "--import-realm", "--http-port=8180"]
+    ports: ["127.0.0.1:8180:8180"]
+    volumes: ["./infra/keycloak/thaijourney-realm.json:/opt/keycloak/data/import/thaijourney-realm.json:ro"]
+  mail:
+    image: axllent/mailpit:v1.28.2
+    ports: ["127.0.0.1:8025:8025","127.0.0.1:1025:1025"]
+  api:
+    build: ./apps/api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: jdbc:postgresql://postgres:5432/thaijourney
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD:-local-only-change-me}
+      OIDC_ISSUER: http://localhost:8180/realms/thaijourney
+      OIDC_JWKS: http://keycloak:8180/realms/thaijourney/protocol/openid-connect/certs
+      PAYMENT_MODE: ${PAYMENT_MODE:-disabled}
+      DEMO_PAYMENT_SECRET: ${DEMO_PAYMENT_SECRET:-}
+      RAZORPAY_KEY_ID: ${RAZORPAY_KEY_ID:-}
+      RAZORPAY_KEY_SECRET: ${RAZORPAY_KEY_SECRET:-}
+      RAZORPAY_WEBHOOK_SECRET: ${RAZORPAY_WEBHOOK_SECRET:-}
+      SEED_LOCATIONS: ${DEMO_SEED_LOCATIONS:-}
+      SMTP_HOST: mail
+      DEMO_MAIL_ENABLED: ${DEMO_MAIL_ENABLED:-false}
+    ports: ["127.0.0.1:8089:8089"]
+  web:
+    build: ./apps/web
+    depends_on: [api, keycloak]
+    environment:
+      API_ORIGIN: http://api:8089
+      WEB_ORIGIN: ${WEB_ORIGIN:-http://localhost:3000}
+      OIDC_ISSUER: http://localhost:8180/realms/thaijourney
+      OIDC_BACKCHANNEL: http://keycloak:8180/realms/thaijourney
+      SESSION_SECRET: ${SESSION_SECRET:-}
+    ports: ["127.0.0.1:3000:3000"]
+volumes:
+  database:

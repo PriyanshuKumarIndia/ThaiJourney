@@ -1,0 +1,35 @@
+server:
+  port: 8089
+  error:
+    include-message: never
+spring:
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5432/thaijourney}
+    username: ${DATABASE_USER:thaijourney}
+    password: ${DATABASE_PASSWORD:}
+  mvc:
+    problemdetails:
+      enabled: true
+  flyway:
+    locations: classpath:db/migration${SEED_LOCATIONS:}
+  mail:
+    host: ${SMTP_HOST:localhost}
+    port: ${SMTP_PORT:1025}
+    properties:
+      mail.smtp.connectiontimeout: 3000
+      mail.smtp.timeout: 3000
+      mail.smtp.writetimeout: 3000
+management:
+  endpoint:
+    health:
+      probes:
+        enabled: true
+trip:
+  issuer: ${OIDC_ISSUER:http://localhost:8180/realms/thaijourney}
+  jwks: ${OIDC_JWKS:http://localhost:8180/realms/thaijourney/protocol/openid-connect/certs}
+  gateway: ${PAYMENT_MODE:disabled}
+  demo-secret: ${DEMO_PAYMENT_SECRET:}
+  demo-mail: ${DEMO_MAIL_ENABLED:false}
+  razorpay-key: ${RAZORPAY_KEY_ID:}
+  razorpay-secret: ${RAZORPAY_KEY_SECRET:}
+  razorpay-webhook: ${RAZORPAY_WEBHOOK_SECRET:}

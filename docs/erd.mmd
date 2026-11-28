@@ -1,0 +1,17 @@
+erDiagram
+  DESTINATION ||--o{ PRODUCT : contains
+  SUPPLIER o|--o{ PRODUCT : fulfils
+  PRODUCT ||--o{ PRICE_CALENDAR : prices
+  PRODUCT ||--o{ INVENTORY : provides
+  PRODUCT ||--o{ QUOTE : quoted
+  CUSTOMER ||--o{ QUOTE : requests
+  CUSTOMER ||--o{ BOOKING : owns
+  QUOTE ||--o| BOOKING : creates
+  BOOKING ||--o{ HOLD_ITEM : reserves
+  INVENTORY ||--o{ HOLD_ITEM : allocates
+  BOOKING ||--o{ PAYMENT_SCHEDULE : owes
+  PAYMENT_SCHEDULE ||--o{ PAYMENT : attempts
+  PAYMENT ||--o{ REFUND : refunds
+  BOOKING ||--o| CANCELLATION_REQUEST : receives
+  BOOKING ||--o| PICKUP : schedules
+  BOOKING ||--o{ OUTBOX : emits
