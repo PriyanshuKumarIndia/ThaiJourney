@@ -7,6 +7,7 @@ The app is a working local demo. The full commercial acceptance checklist remain
 - GitHub Actions built the full Compose stack and passed the browser suite after pinning a runner supported by Playwright. The npm audit passed after updating Zod and Vitest. CI now checks future web dependency advisories.
 - Razorpay sandbox orders can be recovered by receipt, and pending payments can be checked independently of webhooks. Staff can submit transactional, idempotent refund intents. The worker reconciles them without retrying an ambiguous write.
 - Staging requires HTTPS identity endpoints, certificate-verified PostgreSQL, separate session and database credentials, and a database without local demo seed history. Its environment template and rehearsal instructions are in `infra/deploy`.
+- The hardening pass passed 26 Java tests, the JaCoCo gates, and 10 web tests. A clean CI run exposed an intermittent Maven wrapper JAR bootstrap failure. The wrapper now downloads the pinned Maven distribution directly and verifies its checksum.
 - A real Razorpay sandbox walkthrough, production merchant setup and AWS deployment remain unverified. The production profile currently keeps payments disabled.
 
 ## Milestones
