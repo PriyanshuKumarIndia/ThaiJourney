@@ -52,10 +52,49 @@ class CommerceIntegrationTest {
     @Autowired JdbcTemplate db;
     @Autowired ObjectMapper json;
     @Autowired DemoGateway gateway;
+    @org.springframework.test.context.bean.override.mockito.MockitoSpyBean
+    travel.thai.payment.RazorpaySandbox razorpay;
     @Autowired BookingController bookings;
     private RequestPostProcessor customer;
     private final LocalDate date=LocalDate.now(ZoneId.of("Asia/Bangkok")).plusDays(42);
     @BeforeEach void actor(){customer=jwt().jwt(token->token.subject("test-"+UUID.randomUUID()).claim("email","demo@example.test"));}
+
+    @Test void providerRefundReservesFundsAndDoesNotReplayAnAmbiguousPost()throws Exception{
+        String booking=reserve("canal-trip");
+        UUID bookingId=UUID.fromString(booking);
+        String providerPayment="pay_"+UUID.randomUUID().toString().replace("-","");
+        UUID paymentId=db.queryForObject("""
+            insert into payment(schedule_id,provider,provider_order_id,provider_payment_id,amount_minor,currency,status,reconcile_after)
+            select id,'razorpay',?,?,1000,'INR','REVIEW',now()+interval '1 day'
+            from payment_schedule where booking_id=? limit 1 returning id
+            """,UUID.class,"order_"+UUID.randomUUID(),providerPayment,bookingId);
+        org.mockito.Mockito.doReturn(true).when(razorpay).enabled();
+        org.mockito.Mockito.doThrow(new org.springframework.web.server.ResponseStatusException(
+            org.springframework.http.HttpStatus.BAD_GATEWAY)).when(razorpay).createRefund(
+            org.mockito.ArgumentMatchers.eq(providerPayment),org.mockito.ArgumentMatchers.any(UUID.class),org.mockito.ArgumentMatchers.eq(800L));
+        String key=UUID.randomUUID().toString();
+        String request=json.writeValueAsString(Map.of("paymentId",paymentId,"amountMinor",800));
+        var first=mvc.perform(post("/api/v1/admin/refunds").with(staff()).header("Idempotency-Key",key)
+                .contentType(MediaType.APPLICATION_JSON).content(request))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDING"));
+        String id=parse(first.andReturn().getResponse().getContentAsString()).path("id").asText();
+        mvc.perform(post("/api/v1/admin/refunds").with(staff()).header("Idempotency-Key",key)
+                .contentType(MediaType.APPLICATION_JSON).content(request))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.id").value(id));
+        mvc.perform(post("/api/v1/admin/refunds").with(staff()).header("Idempotency-Key",UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("paymentId",paymentId,"amountMinor",201))))
+            .andExpect(status().isConflict());
+        org.mockito.Mockito.verify(razorpay,org.mockito.Mockito.times(1)).createRefund(
+            providerPayment,UUID.fromString(id),800L);
+        org.mockito.Mockito.doAnswer(call->json.valueToTree(Map.of(
+            "id","rfnd_"+UUID.randomUUID().toString().replace("-",""),"payment_id",providerPayment,
+            "amount",200,"receipt",call.getArgument(1).toString(),"currency","INR","status","processed")))
+            .when(razorpay).createRefund(org.mockito.ArgumentMatchers.eq(providerPayment),
+                org.mockito.ArgumentMatchers.any(UUID.class),org.mockito.ArgumentMatchers.eq(200L));
+        mvc.perform(post("/api/v1/admin/refunds").with(staff()).header("Idempotency-Key",UUID.randomUUID())
+                .contentType(MediaType.APPLICATION_JSON).content(json.writeValueAsString(Map.of("paymentId",paymentId,"amountMinor",200))))
+            .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("SUCCESS"));
+    }
 
     @Test void depositCaptureIsIdempotentAndCannotAuthorizeAnotherCustomer() throws Exception {
         String id=reserve("bangkok-pattaya-escape");

@@ -24,7 +24,12 @@ public class StaffController {
     private static final String CONTENT="hasAnyRole('ADMIN','CONTENT_EDITOR')";
     private final JdbcTemplate db;
     private final DemoGateway gateway;
-    public StaffController(JdbcTemplate db,DemoGateway gateway){this.db=db;this.gateway=gateway;}
+    private final ProviderRefundService providerRefunds;
+    private final org.springframework.transaction.support.TransactionTemplate transaction;
+    public StaffController(JdbcTemplate db,DemoGateway gateway,ProviderRefundService providerRefunds,
+        org.springframework.transaction.support.TransactionTemplate transaction){
+        this.db=db;this.gateway=gateway;this.providerRefunds=providerRefunds;this.transaction=transaction;
+    }
     public record Enquiry(@NotBlank @Size(max=100) String name,@NotBlank @Email @Size(max=160) String email,@NotBlank @Size(max=3000) String message){}
     public record Supplier(@NotBlank @Size(max=140) String name,@Pattern(regexp="[A-Z]{3}") @NotNull String currency,@NotNull @Size(max=300) String contact,boolean active){}
     public record Product(@NotBlank @Pattern(regexp="[a-z0-9]+(-[a-z0-9]+)*") @Size(max=100) String slug,
@@ -172,7 +177,8 @@ public class StaffController {
           select c.booking_id,b.reference,c.reason,c.status from cancellation_request c join booking b on b.id=c.booking_id order by c.requested_at desc limit 100
           """),"payments",db.queryForList("""
           select p.id,b.reference,p.provider,p.amount_minor,p.status,
-           p.amount_minor-coalesce((select sum(r.amount_minor) from refund r where r.payment_id=p.id),0) refundable_minor
+           p.amount_minor-coalesce((select sum(r.amount_minor) from refund r where r.payment_id=p.id and r.status<>'FAILED'),0) refundable_minor,
+           (select count(*) from refund r where r.payment_id=p.id and r.status='PENDING') refunds_pending
           from payment p join payment_schedule s on s.id=p.schedule_id join booking b on b.id=s.booking_id
           where p.status in ('SUCCESS','REVIEW') order by p.created_at desc limit 100
           """));
@@ -191,9 +197,14 @@ public class StaffController {
     }
     @PostMapping("/admin/refunds")
     @PreAuthorize(FINANCE)
-    @Transactional
     @ResponseStatus(HttpStatus.CREATED)
-    Map<String,Object> refund(@AuthenticationPrincipal Jwt user,@Valid @RequestBody Refund req){
+    Map<String,Object> refund(@AuthenticationPrincipal Jwt user,@Valid @RequestBody Refund req,
+        @RequestHeader(value="Idempotency-Key",required=false) UUID key){
+        String provider=(String)one(db.queryForList("select provider from payment where id=?",req.paymentId())).get("provider");
+        if("razorpay".equals(provider))return providerRefunds.refund(user.getSubject(),req.paymentId(),req.amountMinor(),key);
+        return transaction.execute(tx->demoRefund(user,req));
+    }
+    private Map<String,Object> demoRefund(Jwt user,Refund req){
         gateway.requireEnabled();
         UUID bookingId=db.queryForObject("select s.booking_id from payment_schedule s join payment p on p.schedule_id=s.id where p.id=?",UUID.class,req.paymentId());
         var b=one(db.queryForList("select status from booking where id=? for update",bookingId));

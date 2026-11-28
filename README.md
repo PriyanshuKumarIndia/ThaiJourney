@@ -58,6 +58,6 @@ The Playwright suite requires the seeded stack with its local demo users. For an
 
 ## Project documentation
 
-- [Source specification](docs/specification.pdf), [reference audit](docs/reference-audit.md) and [implementation sequence](docs/implementation-plan.md)
+- [Reference audit](docs/reference-audit.md) and [implementation sequence](docs/implementation-plan.md). The supplied specification PDF remains in the private task workspace.
 - [Architecture decisions](docs/decisions.md), [ERD](docs/erd.mmd), [OpenAPI](docs/openapi.json), [booking state machine](docs/booking-state-machine.md), [pricing](docs/pricing.md) and [security](docs/security.md)
 - [Deployment and production checklist](infra/deploy/README.md) and [image provenance](docs/assets.md)

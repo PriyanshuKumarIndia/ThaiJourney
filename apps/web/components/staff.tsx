@@ -1,6 +1,6 @@
 "use client";
 
-import {useState} from "react";
+import {useRef,useState} from "react";
 import {useRouter} from "next/navigation";
 import {change,label,money} from "../lib/api";
 
@@ -13,9 +13,17 @@ export function Table({rows,actions}:{rows:Row[];actions?:(row:Row)=>React.React
 }
 export function StaffActions({section,rows,products=[],suppliers=[],requests=[]}:{section:string;rows:Row[];products?:Row[];suppliers?:Row[];requests?:Row[]}){
   const router=useRouter(),[error,setError]=useState(""),[notice,setNotice]=useState(""),[busy,setBusy]=useState(false),[editing,setEditing]=useState<Row>();
-  async function submit(path:string,body:unknown,method="POST"){
+  const refundKeys=useRef(new Map<string,string>());
+  async function submit(path:string,body:unknown,method="POST",refundOperation?:string){
     setBusy(true);setError("");setNotice("");
-    try{await change(path,body,method);setNotice("Saved.");setEditing(undefined);router.refresh();}
+    let key=refundOperation?refundKeys.current.get(refundOperation):undefined;
+    if(refundOperation&&!key){key=crypto.randomUUID();refundKeys.current.set(refundOperation,key);}
+    try{
+      const result=await change<{status?:string}|undefined>(path,body,method,key);
+      if(refundOperation)refundKeys.current.delete(refundOperation);
+      setNotice(result?.status==="PENDING"?"Refund submitted for verification.":result?.status==="FAILED"?"The gateway rejected the refund.":"Saved.");
+      setEditing(undefined);router.refresh();
+    }
     catch(e){setError(e instanceof Error?e.message:"Could not save the record.");}
     finally{setBusy(false);}
   }
@@ -30,8 +38,11 @@ export function StaffActions({section,rows,products=[],suppliers=[],requests=[]}
         {row.account_linked&&["NEW","OFFERED"].includes(String(row.status))&&<button className="button small" onClick={()=>setEditing(row)}>{row.status==="OFFERED"?"Revise offer":"Create offer"}</button>}
         {row.status==="NEW"&&<button className="button outline small" disabled={busy} onClick={()=>void submit("/admin/enquiries/"+row.id+"/resolve",{})}>Resolve</button>}
       </div>;
-      if(section==="refunds"&&row.provider==="demo"&&Number(row.refundable_minor)>0)return <form className="fields" onSubmit={event=>{event.preventDefault();const d=new FormData(event.currentTarget);void submit("/admin/refunds",{paymentId:row.id,amountMinor:Number(d.get("amount"))});}}>
-        <input aria-label="Refund in paise" name="amount" type="number" min={1} max={Number(row.refundable_minor)} defaultValue={Number(row.refundable_minor)} required/><button className="button small" disabled={busy}>Demo refund</button></form>;
+      if(section==="refunds"&&Number(row.refundable_minor)>0&&["demo","razorpay"].includes(String(row.provider)))return <form className="fields" onSubmit={event=>{
+        event.preventDefault();const d=new FormData(event.currentTarget), amountMinor=Number(d.get("amount"));
+        void submit("/admin/refunds",{paymentId:row.id,amountMinor},"POST",row.provider==="razorpay"?`${row.id}:${amountMinor}`:undefined);
+      }}>
+        <input aria-label="Refund in paise" name="amount" type="number" min={1} max={Number(row.refundable_minor)} defaultValue={Number(row.refundable_minor)} required/><button className="button small" disabled={busy}>{row.provider==="demo"?"Demo refund":"Request Razorpay refund"}</button></form>;
       if(["products","suppliers","destinations","pricing","pickups"].includes(section))return <button className="button outline small" onClick={()=>setEditing(row)}>Edit</button>;
     }:undefined}/>
     {section==="suppliers"&&<form key={String(editing?.id||"new")} className="panel fields staff-form" onSubmit={event=>{
