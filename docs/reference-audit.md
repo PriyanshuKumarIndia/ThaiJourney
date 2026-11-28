@@ -1,0 +1,9 @@
+# SEA DMC reference audit
+
+Source: https://www.seadmc.in/destinations/dubai-tour-packages.html
+
+HTTPS HTML retrieval succeeded for the destination and the 3-night itinerary. The destination HTML contains navigation, a destination hero, introductory copy, seven duration-based cards with linked itinerary pages, related services, FAQ, enquiry and grouped footer columns. The short-trip page provides a dedicated itinerary entry point. ThaiJourney adapts this hierarchy to Indian consumer travel with searchable inventory, INR pricing, explicit booking modes and payment steps.
+
+REA 6.10.1 analyzed three public scripts as inert text using `analyze-javascript-application`. Parent evidence ID: `ev_bc1c83a3b80ed30ac3b89d095f10c31249b9b73f2d3cd3c6b6b6c75876f678fb`. The local evidence is under `/workspace/work/rea-seadmc-evidence`. Direct Chromium navigation had a TLS trust error. To capture viewport evidence, Playwright rendered the public page and its same-origin GET resources retrieved with certificate validation through the workspace HTTP proxy. Third-party requests were blocked for this capture, so third-party font/analytics behavior is outside the comparison.
+
+Full-page screenshots of both sites are under `/workspace/work/thaijourney-screenshots` at 1440, 1024, 768 and 390 CSS pixels. SEA DMC uses a centered darkened skyline hero, sans-serif title, breadcrumb in the hero, two enquiry/itinerary CTAs and introductory content above the grid. ThaiJourney uses a left-aligned serif title, original Thailand imagery, an embedded dated search and city cards before the package grid. The observed ThaiJourney package grid is 3/2/2/1 columns at those widths and its scroll width matched each viewport. The reference scroll width at 390 was 393 CSS pixels under the capture configuration. No reference code or assets are part of ThaiJourney.

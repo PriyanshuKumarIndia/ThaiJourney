@@ -1,0 +1,18 @@
+{
+  "realm": "thaijourney",
+  "enabled": true,
+  "sslRequired": "none",
+  "bruteForceProtected": true,
+  "registrationAllowed": false,
+  "roles": {"realm": [{"name":"CUSTOMER"},{"name":"ADMIN"},{"name":"OPERATIONS_MANAGER"},{"name":"SUPPORT_AGENT"},{"name":"FINANCE_MANAGER"},{"name":"CONTENT_EDITOR"}]},
+  "clients": [{
+    "clientId":"thaijourney-web","enabled":true,"publicClient":true,"standardFlowEnabled":true,
+    "directAccessGrantsEnabled":false,"redirectUris":["http://localhost:3000/auth/callback"],
+    "webOrigins":["http://localhost:3000"],"attributes":{"pkce.code.challenge.method":"S256"},
+    "protocolMappers":[{"name":"api-audience","protocol":"openid-connect","protocolMapper":"oidc-audience-mapper","config":{"included.custom.audience":"thaijourney-api","access.token.claim":"true"}}]
+  }],
+  "users": [
+    {"username":"traveller","email":"traveller@example.invalid","firstName":"Demo","lastName":"Traveller","enabled":true,"emailVerified":true,"realmRoles":["CUSTOMER"],"credentials":[{"type":"password","value":"ThaiJourney-local-2026","temporary":false}]},
+    {"username":"staff","email":"staff@example.invalid","firstName":"Demo","lastName":"Staff","enabled":true,"emailVerified":true,"realmRoles":["ADMIN"],"credentials":[{"type":"password","value":"ThaiJourney-local-2026","temporary":false}]}
+  ]
+}
